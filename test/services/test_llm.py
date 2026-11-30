@@ -703,6 +703,39 @@ class TestLiteLLMProvider(unittest.TestCase):
         self.assertTrue(teamorouter.requires_api_key)
         self.assertEqual(teamorouter.api_key_url, "https://teamorouter.com/dashboard")
         self.assertEqual(teamorouter.model_docs_url, "https://teamorouter.com/models")
+        trustedrouter = get_llm_provider("trustedrouter")
+        self.assertEqual(trustedrouter.default_model, "deepseek/deepseek-v4-flash")
+        self.assertEqual(
+            trustedrouter.default_base_url, "https://api.trustedrouter.com/v1"
+        )
+        self.assertEqual(trustedrouter.adapter, "openai_compatible")
+        self.assertTrue(trustedrouter.requires_api_key)
+        self.assertEqual(
+            trustedrouter.api_key_url, "https://trustedrouter.com/console/api-keys"
+        )
+        self.assertEqual(
+            trustedrouter.model_docs_url, "https://trustedrouter.com/models"
+        )
+        llmtr = get_llm_provider("llmtr")
+        self.assertEqual(llmtr.default_model, "qwen/qwen3.8-27b-free")
+        self.assertEqual(llmtr.default_base_url, "https://llmtr.com/v1")
+        self.assertEqual(llmtr.adapter, "openai_compatible")
+        self.assertTrue(llmtr.requires_api_key)
+        self.assertEqual(llmtr.api_key_url, "https://llmtr.com/dashboard/keys")
+        self.assertEqual(llmtr.model_docs_url, "https://llmtr.com/models")
+        worldrouter = get_llm_provider("worldrouter")
+        self.assertEqual(worldrouter.default_model, "deepseek-v4-flash")
+        self.assertEqual(
+            worldrouter.default_base_url, "https://inference-api.worldrouter.ai/v1"
+        )
+        self.assertEqual(worldrouter.adapter, "openai_compatible")
+        self.assertTrue(worldrouter.requires_api_key)
+        self.assertEqual(
+            worldrouter.api_key_url, "https://www.worldrouter.ai/dashboard/api-keys"
+        )
+        self.assertEqual(
+            worldrouter.model_docs_url, "https://www.worldrouter.ai/models"
+        )
         iflytek = get_llm_provider("iflytek")
         self.assertEqual(iflytek.default_model, "spark-x2.5")
         self.assertEqual(
@@ -793,6 +826,9 @@ class TestLiteLLMProvider(unittest.TestCase):
                 "uberllm",
                 "atmorouter",
                 "teamorouter",
+                "trustedrouter",
+                "llmtr",
+                "worldrouter",
                 "ollama",
                 "claude_code",
                 "oneapi",
