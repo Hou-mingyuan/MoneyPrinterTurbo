@@ -1,4 +1,3 @@
-import ast
 import importlib.util
 import io
 import json
@@ -13,6 +12,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from app.models.llm_provider import LLM_PROVIDER_REGISTRY
+from app.providers.material.registry import CLI_VIDEO_SOURCES
 
 
 SKILL_SCRIPT = (
@@ -465,28 +465,8 @@ class TestMptAgentSkill(unittest.TestCase):
         self.assertNotIn("LLM_PROVIDER_OPTIONS_BEGIN", text)
 
     def test_supported_sources_match_the_cli_video_source_list(self):
-        """helper 的来源白名单必须与 cli.py 的 _CLI_VIDEO_SOURCES 同一集合。
-
-        脚本里手抄的这份清单曾经漏掉 wavespeed：CLI 接受该来源，helper 却报
-        "unsupported video source"。期望值从权威常量推导，新增来源时会先失败。
-        """
-        tree = ast.parse(
-            (SKILL_SCRIPT.parents[2] / "cli.py").read_text(encoding="utf-8")
-        )
-        cli_sources = None
-        for node in tree.body:
-            if not isinstance(node, ast.Assign):
-                continue
-            if any(
-                isinstance(target, ast.Name)
-                and target.id == "_CLI_VIDEO_SOURCES"
-                for target in node.targets
-            ):
-                cli_sources = set(ast.literal_eval(node.value))
-                break
-
-        self.assertIsNotNone(cli_sources)
-        self.assertEqual(set(mpt_agent.SUPPORTED_SOURCES), cli_sources)
+        """独立 helper 的来源白名单必须与 CLI 使用的注册集合一致。"""
+        self.assertEqual(set(mpt_agent.SUPPORTED_SOURCES), set(CLI_VIDEO_SOURCES))
 
     def test_seedance_source_requires_key_and_explicit_charge_confirmation(self):
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -703,6 +683,64 @@ class TestMptAgentSkill(unittest.TestCase):
                     ["--video-source", "useapi_image", "--confirm-useapi-charge"],
                 )
                 self.assertEqual(missing, [])
+
+    def test_paid_useapi_audio_requires_charge_confirmation(self):
+        music = ["--bgm-type", "useapi"]
+        paid_voice = ["--voice-name", "useapi-vids:Holt"]
+        free_music = 'useapi_music_model = "acemusic:ace-step-1.5-xl"\n'
+        cases = (
+            (paid_voice, "", True),
+            (["--voice-name=useapi-minimax:1"], "", True),
+            (["--voice-name", "useapi-mureka:1", "--stop-at", "audio"], "", True),
+            (music, "", True),
+            ([*paid_voice, *music], free_music, True),
+            (["--voice-name", "useapi-kling:voice_1"], "", False),
+            (music, free_music, False),
+            ([*music, "--bgm-volume", "0"], "", False),
+            ([*music, "--stop-at", "audio"], "", False),
+            ([*paid_voice, "--stop-at", "script"], "", False),
+            ([*paid_voice, "--custom-audio-file", "voice.mp3"], "", False),
+        )
+        with tempfile.TemporaryDirectory() as temp_dir:
+            config_path = Path(temp_dir) / "config.toml"
+            for cli_args, extra_config, needs_confirmation in cases:
+                with self.subTest(cli_args=cli_args, extra_config=extra_config):
+                    config_path.write_text(
+                        MINIMAL_CONFIG.replace(
+                            'moonshot_api_key = ""', 'moonshot_api_key = "configured"'
+                        )
+                        .replace("pexels_api_keys = []", 'pexels_api_keys = ["key"]')
+                        .replace(
+                            'useapi_api_token = ""', 'useapi_api_token = "configured"'
+                        )
+                        + extra_config,
+                        encoding="utf-8",
+                    )
+                    _, missing = mpt_agent.missing_config(config_path, cli_args)
+                    self.assertEqual(
+                        missing,
+                        ["confirm_useapi_charge"] if needs_confirmation else [],
+                    )
+                    _, missing = mpt_agent.missing_config(
+                        config_path, [*cli_args, "--confirm-useapi-charge"]
+                    )
+                    self.assertEqual(missing, [])
+
+    def test_free_useapi_audio_matches_the_application(self):
+        # The helper runs without application dependencies, so it keeps a copy.
+        from app.services import useapi_audio_billing
+
+        self.assertEqual(
+            {prefix.rstrip(":") for prefix in mpt_agent.USEAPI_VOICE_PREFIXES},
+            set(useapi_audio_billing.VOICE_LABELS),
+        )
+        self.assertEqual(
+            {prefix.rstrip(":") for prefix in mpt_agent.USEAPI_FREE_VOICE_PREFIXES},
+            useapi_audio_billing.FREE_VOICE_PROVIDERS,
+        )
+        self.assertEqual(
+            mpt_agent.USEAPI_FREE_MUSIC_MODELS, useapi_audio_billing.FREE_MUSIC_MODELS
+        )
 
     def test_useapi_source_accepts_provider_environment_token(self):
         with tempfile.TemporaryDirectory() as temp_dir:
