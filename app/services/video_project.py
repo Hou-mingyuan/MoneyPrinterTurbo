@@ -227,9 +227,11 @@ def stage_graph(spec: dict) -> list[Stage]:
         )
         scene_fingerprints.append(render)
     assembly = _fingerprint([transform, "assembly", scene_fingerprints])
-    final = _fingerprint(
-        [transform, "export", assembly, spec.get("bgm"), settings.bgm_volume]
-    )
+    # Without an active mix, _build copies the assembly byte for byte.
+    # Keep the existing key for projects with no music and default settings.
+    bgm = spec.get("bgm") if settings.bgm_volume else None
+    volume = settings.bgm_volume if bgm else RenderSettings.bgm_volume
+    final = _fingerprint([transform, "export", assembly, bgm, volume])
     stages.extend(
         [
             Stage(
@@ -276,7 +278,7 @@ class VideoProject:
         folder.mkdir(exist_ok=True)
         fd, name = tempfile.mkstemp(prefix=".asset-", dir=folder)
         try:
-            with path.open("rb") as source, os.fdopen(fd, "wb") as target:
+            with os.fdopen(fd, "wb") as target, path.open("rb") as source:
                 shutil.copyfileobj(source, target)
                 target.flush()
                 os.fsync(target.fileno())
